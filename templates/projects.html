@@ -1,0 +1,101 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="text-gradient">Projects</h1>
+    <button id="create-project-btn" class="btn btn-primary">New Project</button>
+</div>
+
+<div id="project-form-container" class="glass-panel" style="display: none; margin-bottom: 2rem;">
+    <h3>Create New Project</h3>
+    <form id="project-form">
+        <div class="form-group">
+            <label>Name</label>
+            <input type="text" id="project-name" required>
+        </div>
+        <div class="form-group">
+            <label>Description</label>
+            <textarea id="project-desc" rows="3"></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Save Project</button>
+        <button type="button" id="cancel-project-btn" class="btn btn-secondary">Cancel</button>
+    </form>
+</div>
+
+<div class="projects-grid" id="projects-list">
+    <!-- Projects will be injected here -->
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const token = localStorage.getItem('token');
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        const createBtn = document.getElementById('create-project-btn');
+        const formContainer = document.getElementById('project-form-container');
+        
+        if (user.role !== 'Admin') {
+            createBtn.style.display = 'none';
+        }
+        
+        createBtn.addEventListener('click', () => {
+            formContainer.style.display = 'block';
+        });
+        
+        document.getElementById('cancel-project-btn').addEventListener('click', () => {
+            formContainer.style.display = 'none';
+        });
+        
+        document.getElementById('project-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = document.getElementById('project-name').value;
+            const description = document.getElementById('project-desc').value;
+            
+            try {
+                const res = await fetch('/api/projects/', {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Token ${token}`
+                    },
+                    body: JSON.stringify({ name, description })
+                });
+                if (res.ok) {
+                    formContainer.style.display = 'none';
+                    document.getElementById('project-form').reset();
+                    loadProjects();
+                } else {
+                    alert("Failed to create project");
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        });
+        
+        async function loadProjects() {
+            try {
+                const res = await fetch('/api/projects/', {
+                    headers: { 'Authorization': `Token ${token}` }
+                });
+                const data = await res.json();
+                const list = document.getElementById('projects-list');
+                list.innerHTML = '';
+                
+                data.forEach(p => {
+                    list.innerHTML += `
+                        <div class="project-card glass-panel">
+                            <h3>${p.name}</h3>
+                            <p>${p.description}</p>
+                        </div>
+                    `;
+                });
+            } catch (e) {
+                console.error(e);
+            }
+        }
+        
+        loadProjects();
+    });
+</script>
+{% endblock %}

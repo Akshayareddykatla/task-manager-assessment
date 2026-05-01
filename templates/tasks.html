@@ -1,0 +1,194 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="page-header">
+    <h1 class="text-gradient">Tasks</h1>
+    <button id="create-task-btn" class="btn btn-primary" style="display: none;">New Task</button>
+</div>
+
+<div id="task-form-container" class="glass-panel" style="display: none; margin-bottom: 2rem;">
+    <h3>Create New Task</h3>
+    <form id="task-form">
+        <div class="form-group">
+            <label>Title</label>
+            <input type="text" id="task-title" required>
+        </div>
+        <div class="form-group">
+            <label>Description</label>
+            <textarea id="task-desc" rows="2"></textarea>
+        </div>
+        <div class="form-group">
+            <label>Project</label>
+            <select id="task-project" required></select>
+        </div>
+        <div class="form-group">
+            <label>Assign To</label>
+            <select id="task-assignee"></select>
+        </div>
+        <div class="form-group">
+            <label>Due Date</label>
+            <input type="date" id="task-due-date">
+        </div>
+        <button type="submit" class="btn btn-primary">Save Task</button>
+        <button type="button" id="cancel-task-btn" class="btn btn-secondary">Cancel</button>
+    </form>
+</div>
+
+<div class="tasks-list" id="tasks-list">
+    <!-- Tasks will be injected here -->
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        const token = localStorage.getItem('token');
+        const user = JSON.parse(localStorage.getItem('user') || '{}');
+        const createBtn = document.getElementById('create-task-btn');
+        const formContainer = document.getElementById('task-form-container');
+        
+        if (user.role === 'Admin') {
+            createBtn.style.display = 'block';
+            loadOptions();
+        }
+        
+        createBtn.addEventListener('click', () => {
+            formContainer.style.display = 'block';
+        });
+        
+        document.getElementById('cancel-task-btn').addEventListener('click', () => {
+            formContainer.style.display = 'none';
+        });
+        
+        async function loadOptions() {
+            try {
+                // Fetch Projects
+                const projRes = await fetch('/api/projects/', { headers: { 'Authorization': `Token ${token}` }});
+                const projects = await projRes.json();
+                const projSelect = document.getElementById('task-project');
+                projects.forEach(p => {
+                    projSelect.innerHTML += `<option value="${p.id}">${p.name}</option>`;
+                });
+                
+                // Fetch Users
+                const userRes = await fetch('/api/users/', { headers: { 'Authorization': `Token ${token}` }});
+                const users = await userRes.json();
+                const assigneeSelect = document.getElementById('task-assignee');
+                assigneeSelect.innerHTML += `<option value="">-- Unassigned --</option>`;
+                users.forEach(u => {
+                    assigneeSelect.innerHTML += `<option value="${u.id}">${u.name} (${u.role})</option>`;
+                });
+            } catch (e) {
+                console.error('Error loading form options', e);
+            }
+        }
+        
+        document.getElementById('task-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const payload = {
+                title: document.getElementById('task-title').value,
+                description: document.getElementById('task-desc').value,
+                project: document.getElementById('task-project').value,
+                assigned_to: document.getElementById('task-assignee').value || null,
+                due_date: document.getElementById('task-due-date').value || null,
+                status: 'Pending'
+            };
+            
+            try {
+                const res = await fetch('/api/tasks/', {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'Authorization': `Token ${token}`
+                    },
+                    body: JSON.stringify(payload)
+                });
+                if (res.ok) {
+                    formContainer.style.display = 'none';
+                    document.getElementById('task-form').reset();
+                    loadTasks();
+                } else {
+                    alert("Failed to create task");
+                }
+            } catch (err) {
+                console.error(err);
+            }
+        });
+        
+        async function loadTasks() {
+            try {
+                const res = await fetch('/api/tasks/', {
+                    headers: { 'Authorization': `Token ${token}` }
+                });
+                const data = await res.json();
+                const list = document.getElementById('tasks-list');
+                list.innerHTML = '';
+                
+                if (data.length === 0) {
+                    list.innerHTML = '<p class="subtitle" style="grid-column: 1 / -1;">No tasks found. Create one to get started!</p>';
+                    return;
+                }
+                
+                data.forEach(t => {
+                    let statusOptions = '';
+                    const statuses = ['Pending', 'In Progress', 'Completed'];
+                    statuses.forEach(s => {
+                        statusOptions += `<option value="${s}" ${t.status === s ? 'selected' : ''}>${s}</option>`;
+                    });
+                    
+                    list.innerHTML += `
+                        <div class="task-card glass-panel">
+                            <div class="task-header">
+                                <h3>${t.title}</h3>
+                                <span class="badge ${t.status.replace(' ', '-').toLowerCase()}">${t.status}</span>
+                            </div>
+                            <p class="task-desc">${t.description}</p>
+                            <div class="task-meta">
+                                <span><strong>Project:</strong> ${t.project_name || 'N/A'}</span>
+                                <span><strong>Assignee:</strong> ${t.assigned_to_name || 'Unassigned'}</span>
+                                <span><strong>Due:</strong> ${t.due_date || 'No Date'}</span>
+                            </div>
+                            <div class="task-actions" style="margin-top: 1rem;">
+                                <select class="status-select" data-id="${t.id}" data-project="${t.project}" data-title="${t.title}">
+                                    ${statusOptions}
+                                </select>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                document.querySelectorAll('.status-select').forEach(select => {
+                    select.addEventListener('change', async (e) => {
+                        const taskId = e.target.getAttribute('data-id');
+                        const newStatus = e.target.value;
+                        const projectId = e.target.getAttribute('data-project');
+                        const title = e.target.getAttribute('data-title');
+                        
+                        try {
+                            const res = await fetch(`/api/tasks/${taskId}/`, {
+                                method: 'PATCH',
+                                headers: { 
+                                    'Content-Type': 'application/json',
+                                    'Authorization': `Token ${token}`
+                                },
+                                body: JSON.stringify({ status: newStatus, project: projectId, title: title })
+                            });
+                            if(res.ok) {
+                                loadTasks(); // Reload to refresh badge
+                            } else {
+                                alert("Failed to update status");
+                            }
+                        } catch (err) {
+                            console.error(err);
+                        }
+                    });
+                });
+            } catch (e) {
+                console.error(e);
+            }
+        }
+        
+        loadTasks();
+    });
+</script>
+{% endblock %}

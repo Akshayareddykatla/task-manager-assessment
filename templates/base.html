@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Team Task Manager</title>
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'css/style.css' %}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div id="app-container">
+        <nav id="navbar" style="display: none;">
+            <div class="nav-brand">TaskMaster</div>
+            <div class="nav-links">
+                <a href="/dashboard/">Dashboard</a>
+                <a href="/projects/" id="nav-projects">Projects</a>
+                <a href="/tasks/">Tasks</a>
+                <button id="logout-btn" class="btn-logout">Logout</button>
+            </div>
+        </nav>
+        <main>
+            {% block content %}{% endblock %}
+        </main>
+    </div>
+    
+    <script>
+        // Check Auth Status on Load
+        document.addEventListener('DOMContentLoaded', () => {
+            const token = localStorage.getItem('token');
+            const user = JSON.parse(localStorage.getItem('user') || '{}');
+            const navbar = document.getElementById('navbar');
+            const path = window.location.pathname;
+            
+            if (token && user) {
+                if (navbar) navbar.style.display = 'flex';
+                if (user.role !== 'Admin') {
+                    const navProjects = document.getElementById('nav-projects');
+                    if (navProjects) navProjects.style.display = 'none';
+                }
+                
+                if (path === '/' || path === '/login/' || path === '/signup/') {
+                    window.location.href = '/dashboard/';
+                }
+            } else {
+                if (path !== '/' && path !== '/signup/' && path !== '/login/') {
+                    window.location.href = '/';
+                }
+            }
+            
+            const logoutBtn = document.getElementById('logout-btn');
+            if (logoutBtn) {
+                logoutBtn.addEventListener('click', () => {
+                    localStorage.removeItem('token');
+                    localStorage.removeItem('user');
+                    window.location.href = '/';
+                });
+            }
+        });
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>
